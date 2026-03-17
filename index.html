@@ -4,31 +4,66 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Podomètre" />
   <meta name="theme-color" content="#4caf50" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon.svg" />
   <title>Podomètre</title>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      min-height: 100vh;
+      min-height: 100vh; min-height: 100dvh;
       background: linear-gradient(160deg, #0a0a0f 0%, #0d1117 50%, #0a0f0a 100%);
       font-family: 'DM Mono', monospace;
       display: flex; flex-direction: column;
       align-items: center; justify-content: center;
       padding: 24px 16px; color: #e8f5e9;
-      position: relative;
+      position: relative; overflow: hidden;
+      -webkit-user-select: none; user-select: none;
+    }
+    .bg-grid {
+      position: fixed; inset: 0; opacity: 0.04;
+      background-image: linear-gradient(#4caf50 1px, transparent 1px),
+                        linear-gradient(90deg, #4caf50 1px, transparent 1px);
+      background-size: 40px 40px; pointer-events: none;
+    }
+    .bg-glow {
+      position: fixed; width: 500px; height: 500px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(76,175,80,0.07) 0%, transparent 70%);
+      top: 50%; left: 50%; transform: translate(-50%,-50%); pointer-events: none;
     }
     .container { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 380px; z-index: 1; gap: 16px; }
 
+    /* Banners */
+    .banner { width: 100%; border-radius: 14px; padding: 12px 16px; display: none; align-items: center; justify-content: space-between; gap: 10px; }
+    #install-banner { background: rgba(76,175,80,0.1); border: 1px solid rgba(76,175,80,0.3); }
+    #notif-banner   { background: rgba(255,165,0,0.1); border: 1px solid rgba(255,165,0,0.3); }
+    .banner p { font-size: 11px; line-height: 1.6; }
+    #install-banner p { color: #a5d6a7; }
+    #notif-banner p   { color: #ffe082; }
+    .banner strong { font-weight: 700; }
+    .banner-btn { padding: 8px 14px; border: none; border-radius: 99px; font-family: inherit; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+    #btn-install { background: #4caf50; color: #000; }
+    #btn-notif   { background: #ffa726; color: #000; }
+
+    /* Header */
     .header { text-align: center; }
     .header-label { font-size: 10px; letter-spacing: 0.35em; color: #4caf50; text-transform: uppercase; margin-bottom: 8px; }
-    .header-title { font-size: 26px; font-weight: 700; color: #f1f8f1; }
+    .header-title  { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: #f1f8f1; }
+
+    /* Bg badge */
+    #bg-badge { display: none; align-items: center; gap: 6px; background: rgba(76,175,80,0.12); border: 1px solid rgba(76,175,80,0.25); border-radius: 99px; padding: 5px 14px; font-size: 10px; color: #a5d6a7; letter-spacing: 0.1em; }
+    #bg-badge .dot { width: 6px; height: 6px; border-radius: 50%; background: #4caf50; animation: blink 1.2s infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
 
     /* Ring */
     .ring-wrapper { position: relative; }
     .ring-content { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: transform 0.12s ease; }
     .ring-content.pulse { transform: scale(1.06); }
-    #step-count { font-size: 52px; font-weight: 700; line-height: 1; color: #e8f5e9; transition: color 0.2s; }
+    #step-count { font-size: 52px; font-weight: 700; line-height: 1; color: #e8f5e9; letter-spacing: -0.03em; transition: color 0.2s; }
     #step-count.pulse { color: #69f0ae; }
     .ring-unit { font-size: 11px; color: #4caf50; letter-spacing: 0.25em; text-transform: uppercase; margin-top: 4px; }
     .ring-goal { font-size: 10px; color: #445; margin-top: 2px; }
@@ -36,22 +71,22 @@
     /* Stats */
     .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; width: 100%; }
     .stat-card { background: rgba(76,175,80,0.05); border: 1px solid rgba(76,175,80,0.15); border-radius: 14px; padding: 12px 8px; text-align: center; }
-    .stat-icon { font-size: 16px; margin-bottom: 4px; }
+    .stat-icon  { font-size: 16px; margin-bottom: 4px; }
     .stat-value { font-size: 14px; font-weight: 700; color: #c8e6c9; }
-    .stat-unit { font-size: 10px; color: #4caf50; margin-left: 2px; }
+    .stat-unit  { font-size: 10px; color: #4caf50; margin-left: 2px; }
     .stat-label { font-size: 9px; color: #4a6a4a; letter-spacing: 0.15em; text-transform: uppercase; margin-top: 3px; }
 
     /* Progress */
     .progress-section { width: 100%; }
     .progress-header { display: flex; justify-content: space-between; font-size: 10px; color: #4a6a4a; margin-bottom: 6px; letter-spacing: 0.15em; }
     .progress-track { height: 6px; border-radius: 99px; background: rgba(76,175,80,0.1); overflow: hidden; }
-    #progress-bar { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #2e7d32, #4caf50); width: 0%; transition: width 0.5s ease; }
+    #progress-bar { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #2e7d32, #4caf50); width: 0%; transition: width 0.5s ease; box-shadow: 0 0 8px rgba(76,175,80,0.5); }
 
     /* Sensitivity */
     .sensitivity-section { width: 100%; }
     .sensitivity-label { font-size: 10px; color: #4a6a4a; letter-spacing: 0.15em; text-transform: uppercase; margin-bottom: 8px; display: flex; justify-content: space-between; }
     .sensitivity-label span:last-child { color: #4caf50; }
-    input[type=range] { width: 100%; accent-color: #4caf50; }
+    input[type=range] { width: 100%; accent-color: #4caf50; cursor: pointer; }
 
     /* Controls */
     .controls { display: flex; gap: 12px; align-items: center; }
@@ -59,36 +94,40 @@
       padding: 14px 36px; background: linear-gradient(135deg, #2e7d32, #4caf50);
       border: none; border-radius: 99px; color: #fff; font-family: inherit;
       font-size: 13px; font-weight: 700; letter-spacing: 0.1em; cursor: pointer;
-      text-transform: uppercase; box-shadow: 0 0 24px rgba(76,175,80,0.3);
+      text-transform: uppercase; box-shadow: 0 0 24px rgba(76,175,80,0.3); transition: transform 0.15s;
     }
+    #btn-start:active { transform: scale(0.97); }
     #btn-reset { padding: 14px 18px; background: rgba(255,80,80,0.08); border: 1px solid rgba(255,80,80,0.2); border-radius: 99px; color: #ef9a9a; font-family: inherit; font-size: 16px; cursor: pointer; }
 
-    .status-text { font-size: 10px; letter-spacing: 0.2em; color: #3a5a3a; }
+    .status-text { font-size: 10px; color: #3a5a3a; letter-spacing: 0.2em; }
 
-    /* Diagnostic */
-    #diag {
-      width: 100%; background: rgba(0,0,0,0.5);
-      border: 1px solid rgba(76,175,80,0.2);
-      border-radius: 12px; padding: 14px;
-      font-size: 10px; line-height: 2; color: #4a7a4a;
-    }
-    #diag .t { color: #4caf50; font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; margin-bottom: 4px; }
-    #diag .ok  { color: #69f0ae; }
-    #diag .err { color: #ef9a9a; }
-    #diag .val { color: #a5d6a7; }
-
-    /* Notification toast */
-    #toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: rgba(76,175,80,0.15); border: 1px solid rgba(76,175,80,0.3); color: #a5d6a7; padding: 10px 20px; border-radius: 99px; font-size: 11px; opacity: 0; transition: opacity 0.3s; white-space: nowrap; z-index: 100; }
+    /* Toast */
+    #toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: rgba(76,175,80,0.15); border: 1px solid rgba(76,175,80,0.3); color: #a5d6a7; padding: 10px 20px; border-radius: 99px; font-size: 11px; letter-spacing: 0.1em; opacity: 0; transition: opacity 0.3s; white-space: nowrap; z-index: 100; }
     #toast.show { opacity: 1; }
   </style>
 </head>
 <body>
+<div class="bg-grid"></div>
+<div class="bg-glow"></div>
+
 <div class="container">
+
+  <div id="install-banner" class="banner">
+    <p>📲 Installez l'app sur votre<br><strong>écran d'accueil</strong></p>
+    <button id="btn-install" class="banner-btn">Installer</button>
+  </div>
+
+  <div id="notif-banner" class="banner">
+    <p>🔔 Autorisez les <strong>notifications</strong><br>pour voir vos pas dans le tiroir Android</p>
+    <button id="btn-notif" class="banner-btn">Autoriser</button>
+  </div>
 
   <div class="header">
     <div class="header-label">◆ PODOMÈTRE ◆</div>
     <div class="header-title">Step Counter</div>
   </div>
+
+  <div id="bg-badge"><div class="dot"></div>NOTIFICATION ACTIVE</div>
 
   <div class="ring-wrapper">
     <svg width="200" height="200" viewBox="0 0 200 200">
@@ -128,35 +167,88 @@
 
   <div class="status-text" id="status-text">○ EN ATTENTE</div>
 
-  <!-- Panneau de diagnostic -->
-  <div id="diag">
-    <div class="t">🔍 Diagnostic en temps réel</div>
-    <div>HTTPS : <span id="d-https">—</span></div>
-    <div>DeviceMotionEvent : <span id="d-dme">—</span></div>
-    <div>Permission requise : <span id="d-perm">—</span></div>
-    <div>Permission accordée : <span id="d-granted">—</span></div>
-    <div>Événements capteur : <span id="d-events" class="val">0</span></div>
-    <div>Dernière magnitude : <span id="d-mag" class="val">—</span></div>
-    <div>Dernier delta : <span id="d-delta" class="val">—</span></div>
-    <div>Seuil : <span id="d-thresh" class="val">12</span></div>
-    <div>Erreur : <span id="d-err" class="err">aucune</span></div>
-  </div>
-
 </div>
 <div id="toast"></div>
 
 <script>
+  // ── Service Worker ──────────────────────────────────────────────
+  let swReg = null;
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').then(r => {
+      swReg = r;
+      navigator.serviceWorker.addEventListener('message', e => {
+        if (e.data && e.data.type === 'STOP_FROM_NOTIF') stopSensor();
+      });
+    }).catch(err => console.warn('SW error:', err));
+  }
+
+  // ── PWA Install ─────────────────────────────────────────────────
+  let deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault(); deferredPrompt = e;
+    document.getElementById('install-banner').style.display = 'flex';
+  });
+  document.getElementById('btn-install').addEventListener('click', async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    if (outcome === 'accepted') document.getElementById('install-banner').style.display = 'none';
+    deferredPrompt = null;
+  });
+  window.addEventListener('appinstalled', () => {
+    document.getElementById('install-banner').style.display = 'none';
+  });
+
+  // ── Notifications ───────────────────────────────────────────────
+  let notifGranted = Notification.permission === 'granted';
+
+  if (!notifGranted && Notification.permission !== 'denied') {
+    document.getElementById('notif-banner').style.display = 'flex';
+  }
+
+  document.getElementById('btn-notif').addEventListener('click', async () => {
+    const result = await Notification.requestPermission();
+    notifGranted = result === 'granted';
+    document.getElementById('notif-banner').style.display = 'none';
+    if (notifGranted) toast('✅ Notifications activées !');
+    else toast('⚠ Notifications refusées');
+  });
+
+  function sendToSW(data) {
+    if (!swReg) return;
+    const target = swReg.active || swReg.installing || swReg.waiting;
+    if (target) target.postMessage(data);
+  }
+
+  function updateNotif() {
+    if (!notifGranted) return;
+    sendToSW({
+      type: 'UPDATE_STEPS',
+      steps,
+      calories: (steps * 0.04).toFixed(1),
+      distance: (steps * 0.00078).toFixed(2)
+    });
+  }
+
+  function clearNotif() {
+    sendToSW({ type: 'CLEAR_NOTIF' });
+  }
+
+  // ── Données ──────────────────────────────────────────────────────
   const GOAL = 10000;
   const C = 2 * Math.PI * 88;
   const THRESHOLDS = { 1: 4, 2: 7, 3: 12, 4: 18, 5: 25 };
   const SENS_LABELS = { 1: 'Maximum', 2: 'Haute', 3: 'Moyenne', 4: 'Faible', 5: 'Minimale' };
 
   let steps = 0, isRunning = false, sessionSec = 0;
-  let lastMag = 0, lastStepTime = 0, eventCount = 0;
-  let timerInterval = null, motionHandler = null;
+  let lastMag = 0, lastStepTime = 0;
+  let timerInterval = null, notifInterval = null, motionHandler = null;
   let threshold = 12;
 
-  // ── Éléments UI ──────────────────────────────────────────────────
+  const todayKey = 'pedo_' + new Date().toISOString().slice(0, 10);
+  steps = parseInt(localStorage.getItem(todayKey) || '0');
+
+  // ── UI refs ──────────────────────────────────────────────────────
   const elCount   = document.getElementById('step-count');
   const elContent = document.getElementById('ring-content');
   const elRing    = document.getElementById('ring-progress');
@@ -169,37 +261,18 @@
   const btnStart  = document.getElementById('btn-start');
   const btnReset  = document.getElementById('btn-reset');
   const toastEl   = document.getElementById('toast');
+  const bgBadge   = document.getElementById('bg-badge');
   const slider    = document.getElementById('sensitivity');
   const elSens    = document.getElementById('sens-val');
 
   elRing.setAttribute('stroke-dasharray', C);
   elRing.setAttribute('stroke-dashoffset', C);
-
-  // ── Diagnostic initial ───────────────────────────────────────────
-  const isHttps = location.protocol === 'https:' || location.hostname === 'localhost';
-  diag('d-https',   isHttps ? '✅ OUI' : '❌ NON — capteur bloqué !', isHttps ? 'ok' : 'err');
-  diag('d-dme',     typeof DeviceMotionEvent !== 'undefined' ? '✅ Disponible' : '❌ Absent', typeof DeviceMotionEvent !== 'undefined' ? 'ok' : 'err');
-  const needsPerm = typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function';
-  diag('d-perm', needsPerm ? 'Oui (iOS)' : 'Non (Android)', 'val');
-  diag('d-granted', '⏳ En attente du clic', 'val');
-
-  function diag(id, txt, cls) {
-    const el = document.getElementById(id);
-    if (!el) return;
-    el.textContent = txt;
-    el.className = cls || 'val';
-  }
-
-  // ── Chargement sauvegarde ────────────────────────────────────────
-  const todayKey = 'pedo_' + new Date().toISOString().slice(0, 10);
-  steps = parseInt(localStorage.getItem(todayKey) || '0');
   updateUI();
 
   slider.addEventListener('input', () => {
     const v = parseInt(slider.value);
     threshold = THRESHOLDS[v];
     elSens.textContent = SENS_LABELS[v];
-    diag('d-thresh', threshold, 'val');
   });
 
   function updateUI() {
@@ -231,20 +304,16 @@
   }
 
   function detectStep(x, y, z) {
-    eventCount++;
     const mag = Math.sqrt(x * x + y * y + z * z);
     const delta = mag - lastMag;
     lastMag = mag;
-    diag('d-events', eventCount, 'val');
-    diag('d-mag',   mag.toFixed(2), 'val');
-    diag('d-delta', delta.toFixed(2), delta > threshold ? 'ok' : 'val');
     const now = Date.now();
     if (delta > threshold && now - lastStepTime > 250) {
       lastStepTime = now;
       steps++;
       updateUI();
       pulse();
-      if (steps === GOAL) toast('🎉 Objectif atteint !');
+      if (steps === GOAL) toast('🎉 Objectif 10 000 pas atteint !');
     }
   }
 
@@ -265,66 +334,64 @@
 
   function startSensor() {
     motionHandler = (e) => {
-      // Essai 1 : accelerationIncludingGravity
       let a = e.accelerationIncludingGravity;
       if (a && (a.x !== null || a.y !== null || a.z !== null)) {
         return detectStep(a.x || 0, a.y || 0, a.z || 0);
       }
-      // Essai 2 : acceleration seule
       a = e.acceleration;
       if (a && (a.x !== null || a.y !== null || a.z !== null)) {
-        return detectStep(a.x || 0, a.y || 0, a.z || 0);
-      }
-      // Essai 3 : rotationRate comme fallback
-      const r = e.rotationRate;
-      if (r && (r.alpha !== null || r.beta !== null || r.gamma !== null)) {
-        detectStep(r.alpha || 0, r.beta || 0, r.gamma || 0);
+        detectStep(a.x || 0, a.y || 0, a.z || 0);
       }
     };
-
     window.addEventListener('devicemotion', motionHandler);
-    timerInterval = setInterval(() => { sessionSec++; elTime.textContent = formatTime(sessionSec); }, 1000);
+
+    timerInterval = setInterval(() => {
+      sessionSec++;
+      elTime.textContent = formatTime(sessionSec);
+    }, 1000);
+
+    // Mise à jour de la notification toutes les 5 secondes
+    updateNotif();
+    notifInterval = setInterval(updateNotif, 5000);
+
     isRunning = true;
     setRunningStyle();
     elStatus.textContent = '● CAPTEUR ACTIF';
     elStatus.style.color = '#4caf50';
-    diag('d-granted', '✅ Capteur démarré', 'ok');
-    toast('Capteur actif — marchez !');
+    if (notifGranted) {
+      bgBadge.style.display = 'flex';
+      toast('🚶 Suivi actif — visible dans les notifications');
+    } else {
+      toast('Capteur actif — marchez !');
+    }
   }
 
   function stopSensor() {
     if (motionHandler) window.removeEventListener('devicemotion', motionHandler);
-    if (timerInterval) clearInterval(timerInterval);
+    if (timerInterval)  clearInterval(timerInterval);
+    if (notifInterval)  clearInterval(notifInterval);
+    clearNotif();
     isRunning = false;
+    bgBadge.style.display = 'none';
     elStatus.textContent = '○ EN PAUSE';
     elStatus.style.color = '#3a5a3a';
+    setStoppedStyle('▶ Reprendre');
   }
 
   async function handleStart() {
-    if (isRunning) { stopSensor(); setStoppedStyle('▶ Reprendre'); return; }
-
-    diag('d-granted', '⏳ Tentative...', 'val');
-
+    if (isRunning) { stopSensor(); return; }
     try {
       if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
-        // iOS 13+
         const res = await DeviceMotionEvent.requestPermission();
-        diag('d-granted', res === 'granted' ? '✅ Accordée' : '❌ Refusée', res === 'granted' ? 'ok' : 'err');
         if (res === 'granted') startSensor();
-        else toast('⚠ Permission refusée dans les réglages');
+        else toast('⚠ Permission capteur refusée');
       } else if (typeof DeviceMotionEvent !== 'undefined') {
-        // Android — pas de permission à demander
-        diag('d-granted', '✅ Auto (Android)', 'ok');
         startSensor();
       } else {
-        diag('d-granted', '❌ API absente', 'err');
-        diag('d-err', 'DeviceMotionEvent introuvable', 'err');
-        toast('⚠ Capteur non supporté sur cet appareil');
+        toast('⚠ Capteur non supporté');
       }
     } catch (err) {
-      diag('d-err', err.message, 'err');
-      diag('d-granted', '❌ Erreur', 'err');
-      toast('⚠ Erreur : ' + err.message);
+      toast('⚠ ' + err.message);
     }
   }
 
@@ -332,15 +399,11 @@
 
   btnReset.addEventListener('click', () => {
     stopSensor();
-    steps = 0; sessionSec = 0; lastMag = 0; lastStepTime = 0; eventCount = 0;
+    steps = 0; sessionSec = 0; lastMag = 0; lastStepTime = 0;
     elTime.textContent = '00:00';
     elStatus.textContent = '○ EN ATTENTE';
     elStatus.style.color = '#3a5a3a';
     setStoppedStyle('▶ Démarrer');
-    diag('d-events', '0', 'val');
-    diag('d-mag',   '—', 'val');
-    diag('d-delta', '—', 'val');
-    diag('d-err',   'aucune', 'err');
     updateUI();
   });
 </script>
