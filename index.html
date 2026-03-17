@@ -37,17 +37,20 @@
     }
     .container { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 380px; z-index: 1; gap: 16px; }
 
-    /* Banners */
-    .banner { width: 100%; border-radius: 14px; padding: 12px 16px; display: none; align-items: center; justify-content: space-between; gap: 10px; }
-    #install-banner { background: rgba(76,175,80,0.1); border: 1px solid rgba(76,175,80,0.3); }
-    #notif-banner   { background: rgba(255,165,0,0.1); border: 1px solid rgba(255,165,0,0.3); }
-    .banner p { font-size: 11px; line-height: 1.6; }
-    #install-banner p { color: #a5d6a7; }
-    #notif-banner p   { color: #ffe082; }
-    .banner strong { font-weight: 700; }
-    .banner-btn { padding: 8px 14px; border: none; border-radius: 99px; font-family: inherit; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap; }
-    #btn-install { background: #4caf50; color: #000; }
-    #btn-notif   { background: #ffa726; color: #000; }
+    /* Notification banner */
+    #notif-banner {
+      width: 100%; background: rgba(255,165,0,0.12);
+      border: 1px solid rgba(255,165,0,0.4); border-radius: 14px;
+      padding: 14px 16px; display: none;
+      flex-direction: column; gap: 10px;
+    }
+    #notif-banner p { font-size: 11px; color: #ffe082; line-height: 1.6; }
+    #notif-banner strong { color: #ffa726; }
+    #btn-notif {
+      padding: 10px; background: #ffa726; border: none;
+      border-radius: 99px; font-family: inherit; font-size: 12px;
+      font-weight: 700; cursor: pointer; width: 100%;
+    }
 
     /* Header */
     .header { text-align: center; }
@@ -55,7 +58,12 @@
     .header-title  { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: #f1f8f1; }
 
     /* Bg badge */
-    #bg-badge { display: none; align-items: center; gap: 6px; background: rgba(76,175,80,0.12); border: 1px solid rgba(76,175,80,0.25); border-radius: 99px; padding: 5px 14px; font-size: 10px; color: #a5d6a7; letter-spacing: 0.1em; }
+    #bg-badge {
+      display: none; align-items: center; gap: 6px;
+      background: rgba(76,175,80,0.12); border: 1px solid rgba(76,175,80,0.25);
+      border-radius: 99px; padding: 5px 14px;
+      font-size: 10px; color: #a5d6a7; letter-spacing: 0.1em;
+    }
     #bg-badge .dot { width: 6px; height: 6px; border-radius: 50%; background: #4caf50; animation: blink 1.2s infinite; }
     @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
 
@@ -112,14 +120,10 @@
 
 <div class="container">
 
-  <div id="install-banner" class="banner">
-    <p>📲 Installez l'app sur votre<br><strong>écran d'accueil</strong></p>
-    <button id="btn-install" class="banner-btn">Installer</button>
-  </div>
-
-  <div id="notif-banner" class="banner">
-    <p>🔔 Autorisez les <strong>notifications</strong><br>pour voir vos pas dans le tiroir Android</p>
-    <button id="btn-notif" class="banner-btn">Autoriser</button>
+  <!-- Bannière notification -->
+  <div id="notif-banner">
+    <p>🔔 Autorisez les <strong>notifications</strong> pour voir vos pas en permanence dans le tiroir Android, même quand l'app est en arrière-plan.</p>
+    <button id="btn-notif">🔔 Autoriser les notifications</button>
   </div>
 
   <div class="header">
@@ -176,51 +180,41 @@
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').then(r => {
       swReg = r;
+      // Écoute arrêt depuis notification
       navigator.serviceWorker.addEventListener('message', e => {
         if (e.data && e.data.type === 'STOP_FROM_NOTIF') stopSensor();
       });
-    }).catch(err => console.warn('SW error:', err));
+    }).catch(e => console.warn('SW:', e));
   }
-
-  // ── PWA Install ─────────────────────────────────────────────────
-  let deferredPrompt = null;
-  window.addEventListener('beforeinstallprompt', e => {
-    e.preventDefault(); deferredPrompt = e;
-    document.getElementById('install-banner').style.display = 'flex';
-  });
-  document.getElementById('btn-install').addEventListener('click', async () => {
-    if (!deferredPrompt) return;
-    deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === 'accepted') document.getElementById('install-banner').style.display = 'none';
-    deferredPrompt = null;
-  });
-  window.addEventListener('appinstalled', () => {
-    document.getElementById('install-banner').style.display = 'none';
-  });
 
   // ── Notifications ───────────────────────────────────────────────
   let notifGranted = Notification.permission === 'granted';
 
+  // Affiche la bannière si pas encore autorisé
   if (!notifGranted && Notification.permission !== 'denied') {
     document.getElementById('notif-banner').style.display = 'flex';
   }
 
   document.getElementById('btn-notif').addEventListener('click', async () => {
-    const result = await Notification.requestPermission();
-    notifGranted = result === 'granted';
+    const r = await Notification.requestPermission();
+    notifGranted = r === 'granted';
     document.getElementById('notif-banner').style.display = 'none';
-    if (notifGranted) toast('✅ Notifications activées !');
-    else toast('⚠ Notifications refusées');
+    if (notifGranted) {
+      toast('✅ Notifications activées !');
+      // Envoie une première notif de test
+      sendNotifUpdate();
+    } else {
+      toast('⚠ Notifications refusées dans les réglages Android');
+    }
   });
 
   function sendToSW(data) {
     if (!swReg) return;
-    const target = swReg.active || swReg.installing || swReg.waiting;
-    if (target) target.postMessage(data);
+    const sw = swReg.active || swReg.waiting || swReg.installing;
+    if (sw) sw.postMessage(data);
   }
 
-  function updateNotif() {
+  function sendNotifUpdate() {
     if (!notifGranted) return;
     sendToSW({
       type: 'UPDATE_STEPS',
@@ -234,7 +228,7 @@
     sendToSW({ type: 'CLEAR_NOTIF' });
   }
 
-  // ── Données ──────────────────────────────────────────────────────
+  // ── Podomètre ───────────────────────────────────────────────────
   const GOAL = 10000;
   const C = 2 * Math.PI * 88;
   const THRESHOLDS = { 1: 4, 2: 7, 3: 12, 4: 18, 5: 25 };
@@ -248,7 +242,6 @@
   const todayKey = 'pedo_' + new Date().toISOString().slice(0, 10);
   steps = parseInt(localStorage.getItem(todayKey) || '0');
 
-  // ── UI refs ──────────────────────────────────────────────────────
   const elCount   = document.getElementById('step-count');
   const elContent = document.getElementById('ring-content');
   const elRing    = document.getElementById('ring-progress');
@@ -294,7 +287,7 @@
 
   function toast(msg) {
     toastEl.textContent = msg; toastEl.classList.add('show');
-    setTimeout(() => toastEl.classList.remove('show'), 3000);
+    setTimeout(() => toastEl.classList.remove('show'), 3500);
   }
 
   function formatTime(s) {
@@ -324,6 +317,7 @@
     btnStart.style.color = '#aaa';
     btnStart.style.boxShadow = 'none';
   }
+
   function setStoppedStyle(label) {
     btnStart.textContent = label;
     btnStart.style.background = 'linear-gradient(135deg, #2e7d32, #4caf50)';
@@ -350,17 +344,22 @@
       elTime.textContent = formatTime(sessionSec);
     }, 1000);
 
-    // Mise à jour de la notification toutes les 5 secondes
-    updateNotif();
-    notifInterval = setInterval(updateNotif, 5000);
+    // Notification toutes les 10 pas OU toutes les 10 secondes
+    notifInterval = setInterval(() => {
+      if (notifGranted) sendNotifUpdate();
+    }, 10000);
+
+    // Première notification immédiate au démarrage
+    sendNotifUpdate();
 
     isRunning = true;
     setRunningStyle();
     elStatus.textContent = '● CAPTEUR ACTIF';
     elStatus.style.color = '#4caf50';
+
     if (notifGranted) {
       bgBadge.style.display = 'flex';
-      toast('🚶 Suivi actif — visible dans les notifications');
+      toast('🚶 Suivi actif dans les notifications');
     } else {
       toast('Capteur actif — marchez !');
     }
@@ -380,6 +379,14 @@
 
   async function handleStart() {
     if (isRunning) { stopSensor(); return; }
+
+    // Si pas encore autorisé, demander d'abord
+    if (!notifGranted && Notification.permission !== 'denied') {
+      document.getElementById('notif-banner').style.display = 'flex';
+      toast('🔔 Autorisez d\'abord les notifications ci-dessus');
+      return;
+    }
+
     try {
       if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
         const res = await DeviceMotionEvent.requestPermission();

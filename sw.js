@@ -1,4 +1,4 @@
-const CACHE = 'podometer-v3';
+const CACHE = 'podometer-v4';
 const FILES = ['./index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', e => {
@@ -17,13 +17,12 @@ self.addEventListener('fetch', e => {
   e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
 });
 
-// Réception des données depuis la page
+// Mise à jour notification persistante depuis la page
 self.addEventListener('message', e => {
   if (!e.data) return;
 
   if (e.data.type === 'UPDATE_STEPS') {
     const { steps, calories, distance } = e.data;
-    // Notification persistante — le tag identique remplace la précédente
     self.registration.showNotification('🚶 Podomètre actif', {
       body: `${Number(steps).toLocaleString('fr-FR')} pas  ·  ${calories} kcal  ·  ${distance} km`,
       icon: './icon.svg',
@@ -35,8 +34,7 @@ self.addEventListener('message', e => {
       actions: [
         { action: 'open', title: '📱 Ouvrir' },
         { action: 'stop', title: '⏹ Arrêter' }
-      ],
-      data: { steps, calories, distance }
+      ]
     });
   }
 
@@ -46,7 +44,6 @@ self.addEventListener('message', e => {
   }
 });
 
-// Clic sur la notification
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   if (e.action === 'stop') {
@@ -56,11 +53,7 @@ self.addEventListener('notificationclick', e => {
   } else {
     e.waitUntil(
       self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clients => {
-        for (const c of clients) {
-          if (c.url.includes('index.html') || c.url.endsWith('/')) {
-            return c.focus();
-          }
-        }
+        if (clients.length > 0) return clients[0].focus();
         return self.clients.openWindow('./index.html');
       })
     );
