@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Podomètre" />
+  <meta name="theme-color" content="#4caf50" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <title>Podomètre</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh; min-height: 100dvh;
+      background: linear-gradient(160deg, #0a0a0f 0%, #0d1117 50%, #0a0f0a 100%);
+      font-family: 'DM Mono', monospace;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      padding: 24px 16px; color: #e8f5e9;
+      position: relative; overflow: hidden;
+      -webkit-user-select: none; user-select: none;
+    }
+    .bg-grid {
+      position: fixed; inset: 0; opacity: 0.04;
+      background-image: linear-gradient(#4caf50 1px, transparent 1px),
+                        linear-gradient(90deg, #4caf50 1px, transparent 1px);
+      background-size: 40px 40px; pointer-events: none;
+    }
+    .bg-glow {
+      position: fixed; width: 500px; height: 500px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(76,175,80,0.07) 0%, transparent 70%);
+      top: 50%; left: 50%; transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    .container {
+      display: flex; flex-direction: column; align-items: center;
+      width: 100%; max-width: 380px; z-index: 1;
+    }
+
+    /* Install banner */
+    #install-banner {
+      width: 100%; background: rgba(76,175,80,0.1);
+      border: 1px solid rgba(76,175,80,0.3); border-radius: 14px;
+      padding: 12px 16px; margin-bottom: 20px;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px;
+    }
+    #install-banner p { font-size: 11px; color: #a5d6a7; line-height: 1.5; }
+    #install-banner strong { color: #4caf50; }
+    #btn-install {
+      padding: 8px 16px; background: #4caf50; border: none;
+      border-radius: 99px; color: #000; font-family: inherit;
+      font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    }
+
+    /* Header */
+    .header { text-align: center; margin-bottom: 28px; }
+    .header-label { font-size: 10px; letter-spacing: 0.35em; color: #4caf50; text-transform: uppercase; margin-bottom: 8px; }
+    .header-title { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: #f1f8f1; }
+
+    /* Ring */
+    .ring-wrapper { position: relative; margin-bottom: 24px; }
+    .ring-content {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; transition: transform 0.12s ease;
+    }
+    .ring-content.pulse { transform: scale(1.06); }
+    #step-count { font-size: 52px; font-weight: 700; line-height: 1; color: #e8f5e9; letter-spacing: -0.03em; transition: color 0.2s; }
+    #step-count.pulse { color: #69f0ae; }
+    .ring-unit { font-size: 11px; color: #4caf50; letter-spacing: 0.25em; text-transform: uppercase; margin-top: 4px; }
+    .ring-goal { font-size: 10px; color: #445; margin-top: 2px; }
+
+    /* Stats */
+    .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; width: 100%; margin-bottom: 20px; }
+    .stat-card { background: rgba(76,175,80,0.05); border: 1px solid rgba(76,175,80,0.15); border-radius: 14px; padding: 12px 8px; text-align: center; }
+    .stat-icon { font-size: 16px; margin-bottom: 4px; }
+    .stat-value { font-size: 14px; font-weight: 700; color: #c8e6c9; }
+    .stat-unit { font-size: 10px; color: #4caf50; margin-left: 2px; }
+    .stat-label { font-size: 9px; color: #4a6a4a; letter-spacing: 0.15em; text-transform: uppercase; margin-top: 3px; }
+
+    /* Progress */
+    .progress-section { width: 100%; margin-bottom: 20px; }
+    .progress-header { display: flex; justify-content: space-between; font-size: 10px; color: #4a6a4a; margin-bottom: 6px; letter-spacing: 0.15em; }
+    .progress-track { height: 6px; border-radius: 99px; background: rgba(76,175,80,0.1); overflow: hidden; }
+    #progress-bar { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #2e7d32, #4caf50); width: 0%; transition: width 0.5s ease; box-shadow: 0 0 8px rgba(76,175,80,0.5); }
+
+    /* Sensitivity */
+    .sensitivity-section { width: 100%; margin-bottom: 20px; }
+    .sensitivity-label { font-size: 10px; color: #4a6a4a; letter-spacing: 0.15em; text-transform: uppercase; margin-bottom: 8px; display: flex; justify-content: space-between; }
+    .sensitivity-label span:last-child { color: #4caf50; }
+    input[type=range] { width: 100%; accent-color: #4caf50; cursor: pointer; }
+
+    /* Controls */
+    .controls { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; }
+    #btn-start {
+      padding: 14px 36px; background: linear-gradient(135deg, #2e7d32, #4caf50);
+      border: none; border-radius: 99px; color: #fff; font-family: inherit;
+      font-size: 13px; font-weight: 700; letter-spacing: 0.1em; cursor: pointer;
+      text-transform: uppercase; box-shadow: 0 0 24px rgba(76,175,80,0.3); transition: transform 0.15s;
+    }
+    #btn-start:active { transform: scale(0.97); }
+    #btn-reset { padding: 14px 18px; background: rgba(255,80,80,0.08); border: 1px solid rgba(255,80,80,0.2); border-radius: 99px; color: #ef9a9a; font-family: inherit; font-size: 16px; cursor: pointer; }
+    .status-text { font-size: 10px; color: #3a5a3a; letter-spacing: 0.2em; margin-bottom: 16px; }
+
+    /* Debug */
+    #debug { width: 100%; background: rgba(0,0,0,0.4); border: 1px solid rgba(76,175,80,0.15); border-radius: 12px; padding: 12px 14px; font-size: 10px; color: #4a7a4a; line-height: 2; }
+    #debug .debug-title { color: #4caf50; letter-spacing: 0.2em; margin-bottom: 4px; font-size: 9px; text-transform: uppercase; }
+    #debug span { color: #a5d6a7; }
+
+    /* Notification */
+    #notification { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: rgba(76,175,80,0.15); border: 1px solid rgba(76,175,80,0.3); color: #a5d6a7; padding: 10px 20px; border-radius: 99px; font-size: 11px; letter-spacing: 0.1em; opacity: 0; transition: opacity 0.3s; white-space: nowrap; z-index: 100; }
+    #notification.show { opacity: 1; }
+  </style>
+</head>
+<body>
+<div class="bg-grid"></div>
+<div class="bg-glow"></div>
+
+<div class="container">
+
+  <!-- Bannière d'installation -->
+  <div id="install-banner" style="display:none">
+    <p>📲 Installez l'app sur votre<br><strong>écran d'accueil</strong> pour une meilleure expérience</p>
+    <button id="btn-install">Installer</button>
+  </div>
+
+  <div class="header">
+    <div class="header-label">◆ PODOMÈTRE ◆</div>
+    <div class="header-title">Step Counter</div>
+  </div>
+
+  <div class="ring-wrapper">
+    <svg width="200" height="200" viewBox="0 0 200 200">
+      <circle cx="100" cy="100" r="88" fill="none" stroke="rgba(76,175,80,0.1)" stroke-width="10"/>
+      <circle id="ring-progress" cx="100" cy="100" r="88" fill="none" stroke="#4caf50" stroke-width="10"
+        stroke-linecap="round" transform="rotate(-90 100 100)"
+        style="filter:drop-shadow(0 0 8px rgba(76,175,80,0.6));transition:stroke-dashoffset 0.5s ease"/>
+      <circle cx="100" cy="100" r="76" fill="rgba(10,15,10,0.85)"/>
+    </svg>
+    <div class="ring-content" id="ring-content">
+      <div id="step-count">0</div>
+      <div class="ring-unit">pas</div>
+      <div class="ring-goal">/ 10 000 objectif</div>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat-card"><div class="stat-icon">🔥</div><div class="stat-value"><span id="val-cal">0</span><span class="stat-unit">kcal</span></div><div class="stat-label">Calories</div></div>
+    <div class="stat-card"><div class="stat-icon">📍</div><div class="stat-value"><span id="val-dist">0.00</span><span class="stat-unit">km</span></div><div class="stat-label">Distance</div></div>
+    <div class="stat-card"><div class="stat-icon">⏱</div><div class="stat-value"><span id="val-time">00:00</span></div><div class="stat-label">Durée</div></div>
+  </div>
+
+  <div class="progress-section">
+    <div class="progress-header"><span>PROGRESSION</span><span id="progress-pct">0.0%</span></div>
+    <div class="progress-track"><div id="progress-bar"></div></div>
+  </div>
+
+  <div class="sensitivity-section">
+    <div class="sensitivity-label"><span>SENSIBILITÉ</span><span id="sens-val">Moyenne</span></div>
+    <input type="range" id="sensitivity" min="1" max="5" value="3" />
+  </div>
+
+  <div class="controls">
+    <button id="btn-start">▶ Démarrer</button>
+    <button id="btn-reset">↺</button>
+  </div>
+
+  <div class="status-text" id="status-text">○ EN ATTENTE</div>
+
+  <div id="debug">
+    <div class="debug-title">📡 Diagnostic capteur</div>
+    <div>Événements reçus : <span id="dbg-events">0</span></div>
+    <div>Magnitude : <span id="dbg-mag">—</span></div>
+    <div>Delta : <span id="dbg-delta">—</span></div>
+    <div>Seuil : <span id="dbg-thresh">12</span></div>
+  </div>
+</div>
+
+<div id="notification"></div>
+
+<script>
+  // Service Worker
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  // PWA Install
+  let deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    document.getElementById('install-banner').style.display = 'flex';
+  });
+  document.getElementById('btn-install').addEventListener('click', async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    if (outcome === 'accepted') document.getElementById('install-banner').style.display = 'none';
+    deferredPrompt = null;
+  });
+  window.addEventListener('appinstalled', () => {
+    document.getElementById('install-banner').style.display = 'none';
+  });
+
+  // Podomètre
+  const GOAL = 10000;
+  const C = 2 * Math.PI * 88;
+  const THRESHOLDS = { 1: 4, 2: 7, 3: 12, 4: 18, 5: 25 };
+  const SENS_LABELS = { 1: 'Maximum', 2: 'Haute', 3: 'Moyenne', 4: 'Faible', 5: 'Minimale' };
+
+  let steps = 0, isRunning = false, sessionSec = 0;
+  let lastMag = 0, lastStepTime = 0, eventCount = 0;
+  let timerInterval = null, motionHandler = null;
+  let threshold = 12;
+
+  const elCount   = document.getElementById('step-count');
+  const elContent = document.getElementById('ring-content');
+  const elRing    = document.getElementById('ring-progress');
+  const elBar     = document.getElementById('progress-bar');
+  const elPct     = document.getElementById('progress-pct');
+  const elCal     = document.getElementById('val-cal');
+  const elDist    = document.getElementById('val-dist');
+  const elTime    = document.getElementById('val-time');
+  const elStatus  = document.getElementById('status-text');
+  const btnStart  = document.getElementById('btn-start');
+  const btnReset  = document.getElementById('btn-reset');
+  const notif     = document.getElementById('notification');
+  const slider    = document.getElementById('sensitivity');
+  const elSens    = document.getElementById('sens-val');
+
+  elRing.setAttribute('stroke-dasharray', C);
+  elRing.setAttribute('stroke-dashoffset', C);
+
+  // Sauvegarde des pas
+  const saved = localStorage.getItem('pedo_steps');
+  if (saved) { steps = parseInt(saved) || 0; updateUI(); }
+
+  slider.addEventListener('input', () => {
+    const v = parseInt(slider.value);
+    threshold = THRESHOLDS[v];
+    elSens.textContent = SENS_LABELS[v];
+    document.getElementById('dbg-thresh').textContent = threshold;
+  });
+
+  function updateUI() {
+    const p = Math.min(steps / GOAL, 1);
+    elCount.textContent = steps.toLocaleString('fr-FR');
+    elRing.setAttribute('stroke-dashoffset', C - p * C);
+    elRing.style.stroke = p >= 1 ? '#69f0ae' : '#4caf50';
+    elBar.style.width = (p * 100).toFixed(1) + '%';
+    elPct.textContent = (p * 100).toFixed(1) + '%';
+    elCal.textContent = (steps * 0.04).toFixed(1);
+    elDist.textContent = (steps * 0.00078).toFixed(2);
+    localStorage.setItem('pedo_steps', steps);
+  }
+
+  function pulse() {
+    elCount.classList.add('pulse'); elContent.classList.add('pulse');
+    setTimeout(() => { elCount.classList.remove('pulse'); elContent.classList.remove('pulse'); }, 280);
+  }
+
+  function showNotif(msg) {
+    notif.textContent = msg; notif.classList.add('show');
+    setTimeout(() => notif.classList.remove('show'), 3000);
+  }
+
+  function formatTime(s) {
+    const m = Math.floor(s / 60), sec = s % 60;
+    return String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+  }
+
+  function detectStep(x, y, z) {
+    eventCount++;
+    document.getElementById('dbg-events').textContent = eventCount;
+    const mag = Math.sqrt(x * x + y * y + z * z);
+    const delta = mag - lastMag;
+    lastMag = mag;
+    document.getElementById('dbg-mag').textContent = mag.toFixed(2);
+    document.getElementById('dbg-delta').textContent = delta.toFixed(2);
+    const now = Date.now();
+    if (delta > threshold && now - lastStepTime > 250) {
+      lastStepTime = now;
+      steps++;
+      updateUI();
+      pulse();
+      if (steps === GOAL) showNotif('🎉 Objectif atteint !');
+    }
+  }
+
+  function setRunningStyle() {
+    btnStart.textContent = '⏸ Pause';
+    btnStart.style.background = 'rgba(255,255,255,0.07)';
+    btnStart.style.border = '1px solid rgba(255,255,255,0.12)';
+    btnStart.style.color = '#aaa';
+    btnStart.style.boxShadow = 'none';
+  }
+
+  function setStoppedStyle(label) {
+    btnStart.textContent = label;
+    btnStart.style.background = 'linear-gradient(135deg, #2e7d32, #4caf50)';
+    btnStart.style.border = 'none';
+    btnStart.style.color = '#fff';
+    btnStart.style.boxShadow = '0 0 24px rgba(76,175,80,0.3)';
+  }
+
+  function startSensor() {
+    motionHandler = (e) => {
+      let a = e.accelerationIncludingGravity;
+      if (!a || (a.x === null && a.y === null && a.z === null)) a = e.acceleration;
+      if (a && (a.x !== null || a.y !== null || a.z !== null)) {
+        detectStep(a.x || 0, a.y || 0, a.z || 0);
+      }
+    };
+    window.addEventListener('devicemotion', motionHandler);
+    timerInterval = setInterval(() => { sessionSec++; elTime.textContent = formatTime(sessionSec); }, 1000);
+    isRunning = true;
+    setRunningStyle();
+    elStatus.textContent = '● CAPTEUR ACTIF';
+    elStatus.style.color = '#4caf50';
+    showNotif('Capteur actif — marchez !');
+  }
+
+  function stopSensor() {
+    if (motionHandler) window.removeEventListener('devicemotion', motionHandler);
+    if (timerInterval) clearInterval(timerInterval);
+    isRunning = false;
+    elStatus.textContent = '○ EN PAUSE';
+    elStatus.style.color = '#3a5a3a';
+  }
+
+  async function handleStart() {
+    if (isRunning) { stopSensor(); setStoppedStyle('▶ Reprendre'); return; }
+    if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+      try {
+        const res = await DeviceMotionEvent.requestPermission();
+        if (res === 'granted') startSensor();
+        else showNotif('⚠ Permission refusée');
+      } catch (e) { showNotif('⚠ ' + e.message); }
+    } else if (typeof DeviceMotionEvent !== 'undefined') {
+      startSensor();
+    } else {
+      showNotif('⚠ Capteur non détecté');
+      elStatus.textContent = '⚠ Non supporté';
+    }
+  }
+
+  btnStart.addEventListener('click', handleStart);
+
+  btnReset.addEventListener('click', () => {
+    stopSensor();
+    steps = 0; sessionSec = 0; lastMag = 0; lastStepTime = 0; eventCount = 0;
+    elTime.textContent = '00:00';
+    elStatus.textContent = '○ EN ATTENTE';
+    elStatus.style.color = '#3a5a3a';
+    setStoppedStyle('▶ Démarrer');
+    document.getElementById('dbg-events').textContent = '0';
+    document.getElementById('dbg-mag').textContent = '—';
+    document.getElementById('dbg-delta').textContent = '—';
+    updateUI();
+  });
+</script>
+</body>
+</html>
